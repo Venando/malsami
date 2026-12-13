@@ -54,11 +54,32 @@ class Lexicon {
 
     golds = growDictionary(json.decode(goldJson) as Map<String, dynamic>);
     silvers = growDictionary(json.decode(silverJson) as Map<String, dynamic>);
+    _applyPronunciations(_extraPronunciations);
 
     // Validate dictionaries
     _validateDictionaries();
 
     _initialized = true;
+  }
+
+  final Map<String, String> _extraPronunciations = {};
+
+  /// Adds pronunciations for words that are in neither dictionary (names,
+  /// rare words), for example from a table made with espeak-ng. Entries of the
+  /// dictionaries are never replaced. The words count as known, so -s, -ed and
+  /// -ing forms ("Dorothy's") are built from them like from any other word.
+  /// May be called before or after the dictionaries are loaded.
+  void addPronunciations(Map<String, String> words) {
+    _extraPronunciations.addAll(words);
+    if (_initialized) _applyPronunciations(words);
+  }
+
+  void _applyPronunciations(Map<String, String> words) {
+    for (final entry in growDictionary(words).entries) {
+      if (!golds.containsKey(entry.key) && !silvers.containsKey(entry.key)) {
+        silvers[entry.key] = entry.value;
+      }
+    }
   }
 
   /// Grow the dictionary by adding capitalized versions of lowercase words
