@@ -77,4 +77,25 @@ void main() {
       expect(us.getSpecialCase('to', 'IN', null, context).$1, isNotNull);
     },
   );
+
+  test(
+    'added pronunciations count as known words, dictionary entries stay',
+    () async {
+      final us = await lexicon(british: false);
+      expect(pronounce(us, 'dorothy'), isNull);
+      us.addPronunciations({'dorothy': 'dˈɔɹəθi', 'the': 'zzz'});
+      expect(pronounce(us, 'dorothy'), 'dˈɔɹəθi');
+      expect(pronounce(us, 'Dorothy'), 'dˈɔɹəθi');
+      expect(pronounce(us, "Dorothy's"), 'dˈɔɹəθiz'); // -s from the added stem
+      expect(pronounce(us, 'the'), isNot('zzz')); // the dictionary wins
+
+      // Added before the dictionaries are loaded: still there afterwards.
+      final early = Lexicon(false)..addPronunciations({'kipps': 'kˈɪps'});
+      await early.initializeWithData(
+        File('assets/us_gold.json').readAsStringSync(),
+        File('assets/us_silver.json').readAsStringSync(),
+      );
+      expect(pronounce(early, 'kipps'), 'kˈɪps');
+    },
+  );
 }
