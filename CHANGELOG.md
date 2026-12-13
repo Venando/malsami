@@ -20,3 +20,4 @@
 * Fix: `TO` is special only for the tags `TO` and `IN`; before, every word tagged `IN` was pronounced as "to".
 * Add tests for the stem handlers.
 * `Lexicon.addPronunciations`: add pronunciations for words that are in neither dictionary (for example names, from a table made with espeak-ng). The words count as known, so `Dorothy's`, `-ed` and `-ing` forms are built from them; dictionary entries are never replaced.
+* A trailing apostrophe (`characters'`, `boys'`) is dropped and the word looked up with its -s/-ed/-ing stems, not only as a dictionary word.

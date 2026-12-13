@@ -385,15 +385,17 @@ class Lexicon {
         depth: depth + 1,
       );
     }
-    if (word.endsWith("'") &&
-        isKnown(word.substring(0, word.length - 1), tag)) {
-      return lookup(
+    if (word.endsWith("'")) {
+      // Not only known words: "characters'" is the plural "characters", which
+      // is built from its stem.
+      final stripped = lookup(
         word.substring(0, word.length - 1),
         tag,
         stress,
         ctx,
         depth: depth + 1,
       );
+      if (stripped.$1 != null) return stripped;
     }
 
     // Inflected forms of known words: -s, -ed, -ing.

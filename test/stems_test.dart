@@ -98,4 +98,12 @@ void main() {
       expect(pronounce(early, 'kipps'), 'kˈɪps');
     },
   );
+
+  test("a trailing apostrophe after a plural built from a stem", () async {
+    final us = await lexicon(british: false);
+    expect(pronounce(us, "characters'"), isNotNull);
+    expect(pronounce(us, "characters'"), pronounce(us, 'characters'));
+    expect(pronounce(us, "boys'"), pronounce(us, 'boys'));
+    expect(pronounce(us, "zzxqs'"), isNull);
+  });
 }
