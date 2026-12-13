@@ -10,7 +10,6 @@ import 'utils.dart';
 ///
 /// This is the Dart implementation of the Python Lexicon class
 class Lexicon {
-
   /// Whether to use British English pronunciation
   final bool british;
 
@@ -30,9 +29,8 @@ class Lexicon {
 
   /// Initialize the lexicon by loading dictionaries
   Future<void> initialize() async {
-
     if (_initialized) return;
-    
+
     // Load the appropriate dictionaries based on language variant
     final String goldPath =
         british ? 'assets/gb_gold.json' : 'assets/us_gold.json';
@@ -45,12 +43,13 @@ class Lexicon {
     // Load silver dictionary
     final String silverJson = await rootBundle.loadString(silverPath);
 
-    initializeWithData(goldJson, silverJson);
+    await initializeWithData(goldJson, silverJson);
   }
-  
-  /// Initialize the lexicon by loading dictionaries
-  Future<void> initializeWithData(String goldJson, String silverJson) async {
 
+  /// Initialize the lexicon from dictionaries that are already loaded (for
+  /// example in a background isolate, where assets are not at hand). Does
+  /// nothing when the lexicon is initialized already.
+  Future<void> initializeWithData(String goldJson, String silverJson) async {
     if (_initialized) return;
 
     golds = growDictionary(json.decode(goldJson) as Map<String, dynamic>);
@@ -200,7 +199,7 @@ class Lexicon {
     // Handle 'to', 'To', 'TO'
     if (word == 'to' ||
         word == 'To' ||
-        (word == 'TO' && tag == 'TO')) {
+        (word == 'TO' && (tag == 'TO' || tag == 'IN'))) {
       if (ctx.futureVowel == null) {
         return (golds['to'] as String, 4);
       } else if (ctx.futureVowel == false) {
@@ -353,41 +352,181 @@ class Lexicon {
       }
     }
 
-    // Handle ed form
-    if (word.endsWith("ed")) {
-      final base = word.substring(0, word.length - 2);
-      var (basePs, baseRating) = lookup(base, tag, null, ctx, depth: depth + 1);
-
-      if (basePs == null) {
-        final baseLong = word.substring(0, word.length - 1);
-        (basePs, baseRating) = lookup(
-          baseLong, tag, null, ctx, depth: depth + 1);
-      }
-
-      if (basePs != null) {
-        String edPhoneme = 'd';
-        if (basePs.endsWith('t')) {
-          edPhoneme = 'ɪd';
-        } else if (basePs.endsWith('d')) {
-          edPhoneme = 'əd';
-        }
-        return (applyStress('$basePs$edPhoneme', stress), baseRating);
-      }
+    // Possessives of plurals ("boys'") and a trailing apostrophe, as misaki's
+    // get_word does.
+    if (word.endsWith("s'") &&
+        isKnown('${word.substring(0, word.length - 2)}\'s', tag)) {
+      return lookup(
+        '${word.substring(0, word.length - 2)}\'s',
+        tag,
+        stress,
+        ctx,
+        depth: depth + 1,
+      );
+    }
+    if (word.endsWith("'") &&
+        isKnown(word.substring(0, word.length - 1), tag)) {
+      return lookup(
+        word.substring(0, word.length - 1),
+        tag,
+        stress,
+        ctx,
+        depth: depth + 1,
+      );
     }
 
-    // Handle ing form
-    if (word.endsWith("ing")) {
-      final base = word.substring(0, word.length - 3);
-      final (basePs, baseRating) = lookup(
-        base, tag, null, ctx, depth: depth + 1);
-
-      if (basePs != null) {
-        return (applyStress('$basePsɪŋ', stress), baseRating);
-      }
-    }
+    // Inflected forms of known words: -s, -ed, -ing.
+    final stemmedS = stemS(word, tag, stress, ctx, depth: depth);
+    if (stemmedS.$1 != null) return stemmedS;
+    final stemmedEd = stemEd(word, tag, stress, ctx, depth: depth);
+    if (stemmedEd.$1 != null) return stemmedEd;
+    final stemmedIng = stemIng(word, tag, stress ?? 0.5, ctx, depth: depth);
+    if (stemmedIng.$1 != null) return stemmedIng;
 
     // Not found
     return (null, null);
+  }
+
+  /// Whether [word] can be looked up as it is (misaki's `is_known`).
+  bool isKnown(String word, String? tag) {
+    if (golds.containsKey(word) ||
+        symbols.containsKey(word) ||
+        silvers.containsKey(word)) {
+      return true;
+    }
+    if (word.isEmpty || !word.isAlphaString()) {
+      return false; // only A-Z and a-z are in the lexicon
+    }
+    if (word.length == 1) return true;
+    if (word == word.toUpperCase() && golds.containsKey(word.toLowerCase())) {
+      return true;
+    }
+    return word.substring(1) == word.substring(1).toUpperCase();
+  }
+
+  /// Vowels and r before a flapped "t" in American English (misaki's
+  /// US_TAUS).
+  static const String _usTaus = 'AIOWYiuæɑəɛɪɹʊʌ';
+
+  /// Appends the plural / third-person -s to a pronunciation.
+  String? _addS(String? stem) {
+    if (stem == null || stem.isEmpty) return null;
+    final last = stem[stem.length - 1];
+    if ('ptkfθ'.contains(last)) return '${stem}s';
+    if ('szʃʒʧʤ'.contains(last)) return '$stem${british ? 'ɪ' : 'ᵻ'}z';
+    return '${stem}z';
+  }
+
+  /// Appends the past-tense -ed to a pronunciation.
+  String? _addEd(String? stem) {
+    if (stem == null || stem.isEmpty) return null;
+    final last = stem[stem.length - 1];
+    if ('pkfθʃsʧ'.contains(last)) return '${stem}t';
+    if (last == 'd') return '$stem${british ? 'ɪ' : 'ᵻ'}d';
+    if (last != 't') return '${stem}d';
+    if (british || stem.length < 2) return '$stemɪd';
+    if (_usTaus.contains(stem[stem.length - 2])) {
+      return '${stem.substring(0, stem.length - 1)}ɾᵻd';
+    }
+    return '$stemᵻd';
+  }
+
+  /// Appends -ing to a pronunciation.
+  String? _addIng(String? stem) {
+    if (stem == null || stem.isEmpty) return null;
+    final last = stem[stem.length - 1];
+    if (british) {
+      if ('əː'.contains(last)) return null;
+    } else if (stem.length > 1 &&
+        last == 't' &&
+        _usTaus.contains(stem[stem.length - 2])) {
+      return '${stem.substring(0, stem.length - 1)}ɾɪŋ';
+    }
+    return '$stemɪŋ';
+  }
+
+  /// Pronounces "makes", "boxes", "cities", "John's" from the known stem.
+  (String?, int?) stemS(
+    String word,
+    String? tag,
+    double? stress,
+    TokenContext ctx, {
+    int depth = 0,
+  }) {
+    if (word.length < 3 || !word.endsWith('s')) return (null, null);
+    final String stem;
+    if (!word.endsWith('ss') &&
+        isKnown(word.substring(0, word.length - 1), tag)) {
+      stem = word.substring(0, word.length - 1);
+    } else if ((word.endsWith("'s") ||
+            (word.length > 4 &&
+                word.endsWith('es') &&
+                !word.endsWith('ies'))) &&
+        isKnown(word.substring(0, word.length - 2), tag)) {
+      stem = word.substring(0, word.length - 2);
+    } else if (word.length > 4 &&
+        word.endsWith('ies') &&
+        isKnown('${word.substring(0, word.length - 3)}y', tag)) {
+      stem = '${word.substring(0, word.length - 3)}y';
+    } else {
+      return (null, null);
+    }
+    final (ps, rating) = lookup(stem, tag, stress, ctx, depth: depth + 1);
+    return (_addS(ps), rating);
+  }
+
+  /// Pronounces "described", "washed", "wanted" from the known stem.
+  (String?, int?) stemEd(
+    String word,
+    String? tag,
+    double? stress,
+    TokenContext ctx, {
+    int depth = 0,
+  }) {
+    if (word.length < 4 || !word.endsWith('d')) return (null, null);
+    final String stem;
+    if (!word.endsWith('dd') &&
+        isKnown(word.substring(0, word.length - 1), tag)) {
+      stem = word.substring(0, word.length - 1);
+    } else if (word.length > 4 &&
+        word.endsWith('ed') &&
+        !word.endsWith('eed') &&
+        isKnown(word.substring(0, word.length - 2), tag)) {
+      stem = word.substring(0, word.length - 2);
+    } else {
+      return (null, null);
+    }
+    final (ps, rating) = lookup(stem, tag, stress, ctx, depth: depth + 1);
+    return (_addEd(ps), rating);
+  }
+
+  static final RegExp _doubledBeforeIng = RegExp(
+    r'([bcdgklmnprstvxz])\1ing$|cking$',
+  );
+
+  /// Pronounces "carrying", "arriving", "stopping" from the known stem.
+  (String?, int?) stemIng(
+    String word,
+    String? tag,
+    double? stress,
+    TokenContext ctx, {
+    int depth = 0,
+  }) {
+    if (word.length < 5 || !word.endsWith('ing')) return (null, null);
+    final String stem;
+    if (word.length > 5 && isKnown(word.substring(0, word.length - 3), tag)) {
+      stem = word.substring(0, word.length - 3);
+    } else if (isKnown('${word.substring(0, word.length - 3)}e', tag)) {
+      stem = '${word.substring(0, word.length - 3)}e';
+    } else if (word.length > 5 &&
+        _doubledBeforeIng.hasMatch(word) &&
+        isKnown(word.substring(0, word.length - 4), tag)) {
+      stem = word.substring(0, word.length - 4);
+    } else {
+      return (null, null);
+    }
+    final (ps, rating) = lookup(stem, tag, stress, ctx, depth: depth + 1);
+    return (_addIng(ps), rating);
   }
 
   /// Check if a character is an alphabetic character

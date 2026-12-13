@@ -13,3 +13,9 @@
 ## 0.0.2
 
 * Add number-to-words conversion
+## Unreleased
+
+* `Lexicon.initializeWithData`: initialize from dictionaries that are already loaded (for isolates, where assets are not at hand).
+* Pronounce inflected forms that are not in the dictionaries like misaki does: `stemS` (-s, -es, -ies, 's), `stemEd` and `stemIng`, with misaki's rules for the ending sound (jumped /t/, lived /d/, wanted /ᵻd/, boxes /ᵻz/, flapped t in US English). Trailing apostrophes (`boys'`) are handled.
+* Fix: `TO` is special only for the tags `TO` and `IN`; before, every word tagged `IN` was pronounced as "to".
+* Add tests for the stem handlers.
