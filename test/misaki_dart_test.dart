@@ -117,6 +117,15 @@ void main() {
     expect(phonemes, contains('ænd')); // and
   });
 
+  test('mamma is stressed on the second syllable, as in older books', () async {
+    final us = EnglishG2P();
+    await us.initialize();
+    expect((await us.convert('mamma')).$1, equals('məmˈɑ'));
+    final gb = EnglishG2P(british: true);
+    await gb.initialize();
+    expect((await gb.convert('mamma')).$1, equals('məmˈɑː'));
+  });
+
   test('specific word pronunciations - hijacked, illuminates, retrieved', () async {
     final g2p = EnglishG2P();
     await g2p.initialize();
