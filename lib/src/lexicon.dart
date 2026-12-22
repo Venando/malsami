@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import 'compact_dictionary.dart';
 import 'constants.dart';
 import 'utils.dart';
 
@@ -52,12 +52,15 @@ class Lexicon {
   Future<void> initializeWithData(String goldJson, String silverJson) async {
     if (_initialized) return;
 
-    golds = growDictionary(json.decode(goldJson) as Map<String, dynamic>);
-    silvers = growDictionary(json.decode(silverJson) as Map<String, dynamic>);
+    golds = CompactDictionary(goldJson);
+    silvers = CompactDictionary(silverJson);
     _applyPronunciations(_extraPronunciations);
 
-    // Validate dictionaries
-    _validateDictionaries();
+    // Validate dictionaries; only in debug mode, as it decodes every entry.
+    assert(() {
+      _validateDictionaries();
+      return true;
+    }());
 
     _initialized = true;
   }
